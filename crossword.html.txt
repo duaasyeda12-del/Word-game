@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Word Connect — Colorful (with sounds & animations)</title>
+<meta name="description" content="Mobile-friendly Word Connect — 50 levels, colorful theme, halal sounds, animations.">
+<style>
+  :root{
+    --bg-start:#ff8a00; --bg-end:#e52e71;
+    --panel:rgba(255,255,255,0.96); --muted:#6b7280;
+    --chip1-start:#ffd86b; --chip1-end:#ff7a59;
+    --chip2-start:#7df9b5; --chip2-end:#28c3ff;
+    --success:#10b981;
+    --danger:#ef4444;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%; margin:0; font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial; background: linear-gradient(135deg,var(--bg-start),var(--bg-end)); color:#071133;}
+  .app{max-width:920px; margin:12px auto; padding:12px; display:flex; justify-content:center;}
+  .card{width:100%; max-width:480px; background:var(--panel); border-radius:14px; padding:12px 14px; box-shadow:0 12px 40px rgba(2,6,23,0.14);}
+  header{display:flex; align-items:center; gap:12px;}
+  .logo{width:56px; height:56px; border-radius:12px; background:linear-gradient(135deg,#7c3aed,#06b6d4); display:flex; align-items:center; justify-content:center; color:white; font-weight:800; font-size:20px;}
+  h1{margin:0; font-size:18px;}
+  p.lead{margin:4px 0 8px 0; color:var(--muted); font-size:13px;}
+  .top-right{margin-left:auto; text-align:right;}
+  .level-ind{font-weight:800;} .progress{font-size:13px; color:var(--muted);}
+
+  .board{margin-top:10px; text-align:center;}
+  .word-slot{min-height:48px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:center; padding:8px;}
+  .found-word{padding:8px 12px; border-radius:999px; background:linear-gradient(90deg,#ecfccb,#bbf7d0); color:#065f46; font-weight:800; display:inline-block; box-shadow:0 8px 20px rgba(2,6,23,0.06); transition:transform .28s ease, box-shadow .28s ease;}
+  .found-word.pulse{ animation:pop .6s ease; box-shadow:0 12px 30px rgba(16,185,129,0.16); }
+  @keyframes pop { 0%{ transform:scale(.9); } 60%{ transform:scale(1.06);} 100%{ transform:scale(1); } }
+
+  .placeholder{padding:8px 12px; border-radius:999px; background:rgba(255,255,255,0.12); color:var(--muted); min-width:56px;}
+
+  .circle{margin:8px auto 6px; width:320px; max-width:86vw; height:320px; max-height:86vw; position:relative; border-radius:50%;}
+  .chip{position:absolute; width:64px; height:64px; border-radius:999px; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:20px; color:#071133; user-select:none; touch-action: manipulation; box-shadow:0 10px 28px rgba(2,6,23,0.12); transition:transform .12s ease, opacity .12s ease;}
+  .chip.a{background:linear-gradient(135deg,var(--chip1-start),var(--chip1-end));}
+  .chip.b{background:linear-gradient(135deg,var(--chip2-start),var(--chip2-end));}
+  .chip.disabled{opacity:0.28; transform:scale(.92); pointer-events:none;}
+  .chip.tap{ animation:chipTap .18s ease; }
+  @keyframes chipTap { 0%{ transform:scale(1);} 50%{ transform:scale(.88);} 100%{ transform:scale(1);} }
+
+  .controls{display:flex; gap:8px; justify-content:center; margin-top:12px; flex-wrap:wrap;}
+  button.control{background:white; border:0; padding:10px 14px; border-radius:10px; font-weight:700; cursor:pointer; box-shadow:0 8px 26px rgba(2,6,23,0.08);}
+  .primary{background:linear-gradient(135deg,#06b6d4,#7c3aed); color:white;}
+  .ghost{background:transparent; border:1px solid rgba(15,23,42,0.06);}
+
+  .hud{display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:8px;}
+  .hint{color:var(--muted); font-size:13px;}
+  .message{margin-top:10px; text-align:center; color:var(--success); font-weight:800; display:none;}
+  .footer{margin-top:12px; font-size:12px; color:var(--muted); text-align:center;}
+
+  .confetti-canvas{ position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:9999; }
+
+  @media (max-width:520px){
+    .chip{width:56px;height:56px;font-size:18px;}
+    .circle{width:86vw;height:86vw;}
+  }
+</style>
+</head>
+<body>
+  <canvas id="confetti" class="confetti-canvas"></canvas>
+
+  <div class="app">
+    <div class="card" id="card">
+      <header>
+        <div class="logo">WC</div>
+        <div style="flex:1">
+          <h1>Word Connect</h1>
+          <p class="lead">Colorful, mobile-first word puzzle — 50 levels. Tap letters to form words.</p>
+        </div>
+        <div class="top-right">
+          <div class="level-ind" id="levelIndicator">Level 1</div>
+          <div class="progress" id="progressIndicator">0 / 0</div>
+        </div>
+      </header>
+
+      <div class="board" id="board">
+        <div class="word-slot" id="wordSlot"></div>
+        <div class="circle" id="circle" aria-hidden="true"></div>
+
+        <div class="controls">
+          <button class="control ghost" id="shuffleBtn">Shuffle</button>
+          <button class="control" id="backspaceBtn">⌫</button>
+          <button class="control primary" id="submitBtn">Submit</button>
+          <button class="control" id="hintBtn">Hint</button>
+        </div>
+
+        <div class="hud">
+          <div class="hint" id="hintText">Hint: —</div>
+          <div id="foundCount" style="font-weight:800;color:var(--muted)">0</div>
+        </div>
+
+        <div class="message" id="message">Good job!</div>
+        <div class="footer">Tap letters to add them. Sounds are simple tones (halal-friendly). Long-press a chip to remove it.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ============================
+   DATA: 50 levels (English)
+   Slightly shortened list here; fill as before or expand.
+   ============================ */
+const LEVELS = [
+  {letters:"CATDOGI", answers:["CAT","DOG","DIG","TOG"], hint:"Simple animals."},
+  {letters:"SUNMOON", answers:["SUN","MOON","SON"], hint:"Sky objects."},
+  {letters:"RATBIRD", answers:["RAT","BAT","BIRD"], hint:"Small animals."},
+  {letters:"HOTICEA", answers:["HOT","ICE","TEA","EAT"], hint:"Hot & cold."},
+  {letters:"REDBLUE", answers:["RED","BLUE","BLED"], hint:"Colors."},
+  {letters:"BOOKPEN", answers:["BOOK","PEN","PEON"], hint:"Stationery."},
+  {letters:"TREELEA", answers:["TREE","LEAF","EAT"], hint:"Plants."},
+  {letters:"STARSHIP", answers:["STAR","SHIP","RIP","HIT"], hint:"Space & sea."},
+  {letters:"PLANTGRO", answers:["PLANT","GAP","RANT","LOG"], hint:"Growing things."},
+  {letters:"SMILEFACE", answers:["SMILE","FACE","LACE","SEA"], hint:"Expressions."},
+
+  {letters:"BRIGHTLY", answers:["BRIGHT","LIGHT","RIGHT","THY"], hint:"Light & position."},
+  {letters:"FRIENDLY", answers:["FRIEND","REND","DEN","FIND"], hint:"People & verbs."},
+  {letters:"MOUNTAIN", answers:["MOUNTAIN","MOUNT","NOUN","TONE"], hint:"High landforms."},
+  {letters:"RIVERSEA", answers:["RIVER","SEA","RIVE","EARS"], hint:"Water bodies."},
+  {letters:"GARDENRO", answers:["GARDEN","RANGE","READ","GOD"], hint:"Garden related."},
+  {letters:"SUNFLOWER", answers:["SUN","FLOWER","FLOW","LOW"], hint:"A common flower."},
+  {letters:"KITCHENX", answers:["KITCHEN","THICK","HINT","TEN"], hint:"Cooking place."},
+  {letters:"MUSICNOTE", answers:["MUSIC","NOTE","CITE","TONE"], hint:"Sounds & notes."},
+  {letters:"PAINTBRU", answers:["PAINT","BRUSH","PAIN","RUB"], hint:"Art tools."},
+  {letters:"JOURNEYX", answers:["JOURNEY","JOURN","OUR","RUNE"], hint:"Travel & trip."},
+
+  {letters:"ANIMALPZ", answers:["ANIMAL","MAIN","MAIL","LAMIN"], hint:"Creatures."},
+  {letters:"ORCHIDFLW", answers:["ORCHID","CHID","RID","DO"], hint:"A flower variety."},
+  {letters:"OBJECTLY", answers:["OBJECT","JECT","BET","TOY"], hint:"Things."},
+  {letters:"FORESTWQ", answers:["FOREST","REST","ROSE","SET"], hint:"Wooded area."},
+  {letters:"ISLANDER", answers:["ISLAND","ISLE","LAND","SAND"], hint:"Surrounded by water."},
+  {letters:"ANCIENTLY", answers:["ANCIENT","ANTI","TINE","NET"], hint:"Old things."},
+  {letters:"PENINSULA", answers:["PENINSULA","PEN","INSULA","SUN"], hint:"Landform."},
+  {letters:"CANYONRID", answers:["CANYON","CANY","ANY","NOD"], hint:"Deep valley."},
+  {letters:"HARVESTER", answers:["HARVEST","HARV","VEST","STAR"], hint:"Gather crops."},
+  {letters:"LIBRARYUX", answers:["LIBRARY","BIB","ARY","RIB"], hint:"Books place."},
+
+  {letters:"GALAXYSPK", answers:["GALAXY","GAL","LAX","AXIS"], hint:"Space systems."},
+  {letters:"COMETTAIL", answers:["COMET","TAIL","TIME","MATE"], hint:"Small icy body."},
+  {letters:"PLANETARY", answers:["PLANET","PLAN","NEAR","ANT"], hint:"Worlds in space."},
+  {letters:"ASTEROIDX", answers:["ASTEROID","ASTRO","AID","ROAD"], hint:"Rocky space body."},
+  {letters:"ROCKETFU", answers:["ROCKET","ROCK","CKET","FUR"], hint:"Launch vehicle."},
+  {letters:"OCEANWIND", answers:["OCEAN","WIND","CONE","OWN"], hint:"Open water."},
+  {letters:"HABITATZX", answers:["HABITAT","HABIT","BAT","TAB"], hint:"Living place."},
+  {letters:"ECOSYSTEM", answers:["ECOSYSTEM","ECO","SYSTEM","SET"], hint:"Interacting organisms."},
+  {letters:"CLIMATEQZ", answers:["CLIMATE","CLIM","MATE","TIME"], hint:"Weather patterns."},
+  {letters:"WEATHERXY", answers:["WEATHER","WET","HEAT","THE"], hint:"Daily atmosphere."},
+
+  {letters:"MOMENTUM", answers:["MOMENTUM","MOMENT","MUTE","MOUNT"], hint:"Physics quantity."},
+  {letters:"ENERGYPO", answers:["ENERGY","ENER","GYP","REG"], hint:"Power & force."},
+  {letters:"GRAVITYZZ", answers:["GRAVITY","GRAVY","RIVE","TAR"], hint:"What pulls objects."},
+  {letters:"PHYSICSL", answers:["PHYSICS","PHYS","SIP","HIP"], hint:"Science of matter."},
+  {letters:"CHEMISTRY", answers:["CHEMISTRY","CHEM","MIST","TRY"], hint:"Study of chemicals."},
+  {letters:"BIOLOGYAA", answers:["BIOLOGY","BIO","LOGY","BOY"], hint:"Study of life."},
+  {letters:"ATOMICXQZ", answers:["ATOMIC","ATOM","MATIC","CAT"], hint:"Small particle."},
+  {letters:"MOLECULES", answers:["MOLECULE","MOLE","CUE","LUM"], hint:"Made of atoms."},
+  {letters:"ELECTRONZ", answers:["ELECTRON","ELECT","TRON","CORE"], hint:"Charged particle."},
+  {letters:"QUANTUMXX", answers:["QUANTUM","QUANT","ANT","TUM"], hint:"Tiny physics realm."},
+
+  {letters:"PROGRAMM", answers:["PROGRAM","GRAM","RAMP","MOP"], hint:"Write code."},
+  {letters:"COMPUTERX", answers:["COMPUTER","COMP","PUT","TER"], hint:"Electronic device."},
+  {letters:"NETWORKY", answers:["NETWORK","NET","WORK","TOWN"], hint:"Connected systems."},
+  {letters:"INTERNETV", answers:["INTERNET","INTERN","TERN","TEN"], hint:"Global web."},
+  {letters:"SOFTWAREQ", answers:["SOFTWARE","SOFT","WARE","RAFT"], hint:"Programs."},
+  {letters:"HARDWAREA", answers:["HARDWARE","HARD","WARE","DRAW"], hint:"Physical parts."}
+];
+
+const TOTAL_LEVELS = Math.min(50, LEVELS.length);
+
+/* ============================
+   STATE + STORAGE
+   ============================ */
+let state = { levelIndex:0, found:[], current:"", usedIndices:[] };
+function loadState(){ try{ const raw = localStorage.getItem("wc_state_v2"); if(raw) state = JSON.parse(raw); }catch(e){} }
+function saveState(){ localStorage.setItem("wc_state_v2", JSON.stringify(state)); }
+loadState();
+for(let i=0;i<TOTAL_LEVELS;i++) if(!Array.isArray(state.found[i])) state.found[i]=[];
+
+/* ============================
+   AUDIO: Halal-friendly tones (Web Audio API)
+   - simple short tones: correct (pleasant major chord), wrong (short dissonant), hint (soft ping), levelComplete (chime cascade)
+   ============================ */
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let aCtx = null;
+function ensureAudio(){
+  if(!aCtx) aCtx = new AudioCtx();
+}
+function playTone(freq, time=0.12, type='sine', gain=0.08, when=0){
+  try{
+    ensureAudio();
+    const o = aCtx.createOscillator();
+    const g = aCtx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.value = gain;
+    o.connect(g); g.connect(aCtx.destination);
+    const now = aCtx.currentTime + when;
+    o.start(now); g.gain.exponentialRampToValueAtTime(0.0001, now + time);
+    o.stop(now + time + 0.02);
+  }catch(e){}
+}
+function playCorrect(){
+  // gentle 3-tone major arpeggio (C-E-G)
+  playTone(523.25, 0.12,'sine',0.08,0);
+  playTone(659.25, 0.12,'sine',0.06,0.07);
+  playTone(783.99, 0.12,'sine',0.05,0.14);
+}
+function playWrong(){
+  // short lower dissonant thud: minor second then fall
+  playTone(200,0.12,'sawtooth',0.06,0);
+  playTone(180,0.14,'sawtooth',0.02,0.06);
+}
+function playHint(){
+  playTone(880,0.18,'triangle',0.04,0);
+}
+function playLevelComplete(){
+  // quick cascade
+  for(let i=0;i<5;i++){
+    playTone(660 + i*60, 0.14, 'sine', 0.06, i*0.06);
+  }
+}
+
+/* ============================
+   UI refs
+   ============================ */
+const levelIndicator = document.getElementById("levelIndicator");
+const progressIndicator = document.getElementById("progressIndicator");
+const wordSlot = document.getElementById("wordSlot");
+const circle = document.getElementById("circle");
+const shuffleBtn = document.getElementById("shuffleBtn");
+const backspaceBtn = document.getElementById("backspaceBtn");
+const submitBtn = document.getElementById("submitBtn");
+const hintBtn = document.getElementById("hintBtn");
+const hintText = document.getElementById("hintText");
+const messageEl = document.getElementById("message");
+const foundCount = document.getElementById("foundCount");
+const confettiCanvas = document.getElementById("confetti");
+const ctx = confettiCanvas.getContext('2d');
+
+/* ============================
+   RENDER + GAME LOGIC (same as before with added animations & sounds)
+   ============================ */
+function shuffleArray(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } return a; }
+function renderLevel(){
+  const idx = state.levelIndex;
+  const lvl = LEVELS[idx];
+  levelIndicator.textContent = `Level ${idx+1}`;
+  const total = lvl.answers.length;
+  const found = state.found[idx] || [];
+  progressIndicator.textContent = `${found.length} / ${total}`;
+  hintText.textContent = `Hint: ${lvl.hint || '—'}`;
+  foundCount.textContent = `${found.length}/${total}`;
+
+  wordSlot.innerHTML = "";
+  const sortedAnswers = lvl.answers.slice().sort((a,b)=>b.length-a.length);
+  sortedAnswers.forEach(ans=>{
+    const el = document.createElement("div");
+    if(found.includes(ans)){
+      el.className="found-word pulse";
+      el.textContent = ans.toUpperCase();
+    } else {
+      el.className="placeholder";
+      el.textContent = "_".repeat(ans.length);
+    }
+    wordSlot.appendChild(el);
+  });
+
+  // chips
+  circle.innerHTML = "";
+  const letters = lvl.letters.toUpperCase().split("");
+  const display = shuffleArray(letters.slice());
+  const n = display.length;
+  const rect = circle.getBoundingClientRect();
+  const centerX = circle.clientWidth/2;
+  const centerY = circle.clientHeight/2;
+  const radius = Math.min(centerX, centerY) - 42;
+  display.forEach((ch,i)=>{
+    const chip = document.createElement("div");
+    chip.className = "chip " + ((i%2===0)?"a":"b");
+    chip.textContent = ch;
+    chip.dataset.index = i;
+    const angle = (i / n) * Math.PI * 2 - Math.PI/2;
+    const x = centerX + Math.cos(angle) * radius - 32;
+    const y = centerY + Math.sin(angle) * radius - 32;
+    chip.style.left = x + "px"; chip.style.top = y + "px";
+    chip.addEventListener("click", ()=> onChipTap(chip,ch));
+    let pressTimer = null;
+    chip.addEventListener("touchstart", (e)=> {
+      e.stopPropagation();
+      pressTimer = setTimeout(()=> { removeLastLetter(ch); }, 600);
+    }, {passive:true});
+    chip.addEventListener("touchend", ()=> { clearTimeout(pressTimer); });
+    circle.appendChild(chip);
+  });
+
+  // reset builder
+  state.current = "";
+  state.usedIndices = [];
+  saveState();
+  updateCurrentUI();
+}
+
+/* build, select/deselect chips */
+function onChipTap(chipEl, ch){
+  chipEl.classList.add("tap");
+  setTimeout(()=> chipEl.classList.remove("tap"), 160);
+  // find index among displayed chips
+  const idxInDisplay = Array.from(circle.children).indexOf(chipEl);
+  if(idxInDisplay < 0) return;
+  // disable visually and record
+  chipEl.classList.add("disabled");
+  state.current += ch;
+  state.usedIndices.push(idxInDisplay);
+  playTone(500, 0.06, 'sine', 0.02); // light click tone
+  updateCurrentUI();
+  saveState();
+}
+function updateCurrentUI(){
+  const existing = Array.from(wordSlot.children);
+  const currentEl = document.createElement("div");
+  currentEl.className = "found-word";
+  currentEl.style.background = "linear-gradient(90deg,#fff6d6,#ffd7bf)";
+  currentEl.style.color = "#6b2a00";
+  currentEl.textContent = state.current || "—";
+  wordSlot.innerHTML = "";
+  wordSlot.appendChild(currentEl);
+  existing.forEach(e => wordSlot.appendChild(e));
+}
+function backspace(){
+  if(state.usedIndices.length === 0) return;
+  const lastIdx = state.usedIndices.pop();
+  state.current = state.current.slice(0,-1);
+  const chip = circle.children[lastIdx];
+  if(chip) chip.classList.remove("disabled");
+  playTone(240,0.08,'sine',0.04);
+  updateCurrentUI();
+  saveState();
+}
+function removeLastLetter(letter){
+  const pos = state.current.lastIndexOf(letter);
+  if(pos === -1) return;
+  state.current = state.current.slice(0,pos) + state.current.slice(pos+1);
+  const freedIdx = state.usedIndices.pop();
+  const chip = circle.children[freedIdx];
+  if(chip) chip.classList.remove("disabled");
+  playTone(240,0.08,'sine',0.04);
+  updateCurrentUI();
+  saveState();
+}
+
+/* submit logic with sounds/animations */
+function submit(){
+  const lvl = LEVELS[state.levelIndex];
+  const attempt = state.current.toUpperCase();
+  if(!attempt) return;
+  const answers = lvl.answers.map(a=>a.toUpperCase());
+  const foundList = state.found[state.levelIndex] || [];
+  if(answers.includes(attempt) && !foundList.includes(attempt)){
+    foundList.push(attempt);
+    state.found[state.levelIndex] = foundList;
+    playCorrect();
+    // animate matched placeholder - renderLevel will show pulse
+    state.current = "";
+    state.usedIndices.forEach(i=> { const chip = circle.children[i]; if(chip) chip.classList.remove("disabled"); });
+    state.usedIndices = [];
+    saveState();
+    renderLevel();
+    // if level complete -> confetti + levelComplete sound + brief delay then next
+    if(foundList.length === answers.length){
+      setTimeout(()=> {
+        playLevelComplete();
+        triggerConfetti();
+        showMessage("Level complete!");
+        setTimeout(()=> {
+          if(state.levelIndex < TOTAL_LEVELS-1){
+            state.levelIndex++;
+            state.current=""; state.usedIndices=[]; saveState(); renderLevel();
+          } else {
+            showMessage("All levels finished. Well done!");
+          }
+        }, 1100);
+      }, 280);
+    }
+  } else {
+    // wrong
+    playWrong();
+    showMessage("Not valid", true);
+    setTimeout(()=> {
+      state.usedIndices.forEach(i=> { const chip = circle.children[i]; if(chip) chip.classList.remove("disabled"); });
+      state.usedIndices=[]; state.current=""; updateCurrentUI(); saveState();
+    }, 700);
+  }
+}
+
+/* hint: soft sound + reveal first letter or short word */
+function hint(){
+  const lvl = LEVELS[state.levelIndex];
+  const answers = lvl.answers.map(a=>a.toUpperCase());
+  const foundList = state.found[state.levelIndex] || [];
+  const remaining = answers.filter(a=>!foundList.includes(a));
+  if(remaining.length===0){ showMessage("No hints — level complete"); return; }
+  const target = remaining[0];
+  if(target.length <= 3){
+    foundList.push(target);
+    state.found[state.levelIndex] = foundList;
+    playHint();
+    saveState();
+    renderLevel();
+  } else {
+    state.current = target[0];
+    for(let i=0;i<circle.children.length;i++){
+      const chip = circle.children[i];
+      if(chip && chip.textContent === target[0] && !chip.classList.contains("disabled")){
+        chip.classList.add("disabled");
+        state.usedIndices.push(i);
+        break;
+      }
+    }
+    playHint();
+    updateCurrentUI();
+    saveState();
+    showMessage("Hint: starts with " + target[0]);
+  }
+}
+
+/* message display */
+function showMessage(text, isError=false){
+  messageEl.style.display = "block";
+  messageEl.textContent = text;
+  messageEl.style.color = isError ? "var(--danger)" : "var(--success)";
+  setTimeout(()=> { messageEl.style.display = "none"; }, 1200);
+}
+
+/* controls */
+shuffleBtn.addEventListener("click", ()=> { renderLevel(); playTone(520,0.08,'triangle',0.03); });
+backspaceBtn.addEventListener("click", ()=> { backspace(); });
+submitBtn.addEventListener("click", submit);
+hintBtn.addEventListener("click", hint);
+
+/* keyboard support (desktop) */
+document.addEventListener("keydown", (ev)=>{
+  const key = ev.key;
+  if(key==="Enter") submit();
+  else if(key==="Backspace") backspace();
+  else if(/^[a-zA-Z]$/.test(key)){
+    const upper = key.toUpperCase();
+    for(let i=0;i<circle.children.length;i++){
+      const chip = circle.children[i];
+      if(chip && chip.textContent === upper && !chip.classList.contains("disabled")){ chip.click(); break; }
+    }
+  }
+});
+
+/* ============================
+   LIGHTWEIGHT CONFETTI (canvas) - small and performant
+   ============================ */
+let confettiParticles = [];
+let confettiRunning = false;
+function resizeCanvas(){
+  confettiCanvas.width = window.innerWidth;
+  confettiCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function triggerConfetti(){
+  // spawn ~60 particles
+  const count = 60;
+  for(let i=0;i<count;i++){
+    confettiParticles.push({
+      x: Math.random()*confettiCanvas.width,
+      y: -10 - Math.random()*200,
+      vx: (Math.random()-0.5)*4,
+      vy: 2 + Math.random()*4,
+      size: 6 + Math.random()*9,
+      rot: Math.random()*360,
+      spin: (Math.random()-0.5)*8,
+      color: randomColor()
+    });
+  }
+  if(!confettiRunning) {
+    confettiRunning = true;
+    requestAnimationFrame(confettiLoop);
+  }
+}
+function randomColor(){
+  const cols = ['#ff7a59','#ffd86b','#7df9b5','#28c3ff','#7c3aed','#ffb3e6'];
+  return cols[Math.floor(Math.random()*cols.length)];
+}
+function confettiLoop(){
+  ctx.clearRect(0,0,confettiCanvas.width, confettiCanvas.height);
+  for(let i=confettiParticles.length-1;i>=0;i--){
+    const p = confettiParticles[i];
+    p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.rot += p.spin*0.1;
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    ctx.rotate(p.rot * Math.PI/180);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size*0.6);
+    ctx.restore();
+    if(p.y > confettiCanvas.height + 40){ confettiParticles.splice(i,1); }
+  }
+  if(confettiParticles.length>0) requestAnimationFrame(confettiLoop);
+  else confettiRunning = false;
+}
+
+/* ============================
+   INIT + RENDER
+   ============================ */
+function init(){
+  // ensure found arrays exist
+  for(let i=0;i<TOTAL_LEVELS;i++) if(!Array.isArray(state.found[i])) state.found[i]=[];
+  renderLevel();
+}
+init();
+
+/* ============================
+   STORAGE save on unload
+   ============================ */
+window.addEventListener("beforeunload", saveState);
+</script>
+</body>
+</html>
+	◦	
